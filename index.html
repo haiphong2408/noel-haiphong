@@ -34,6 +34,38 @@
     }
     .screen.active { display: flex; }
 
+    /* Chữ By HaiPhong cầu vồng ở góc trên bên trái */
+    .credit {
+      position: fixed;
+      top: 0;
+      left: 0;
+      padding: 6px 10px;
+      z-index: 40;
+      pointer-events: none;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+
+      background: linear-gradient(
+        90deg,
+        #ff0000, #ff9900, #ffee00, #33ff33,
+        #00e5ff, #3366ff, #b84dff, #ff0080, #ff0000
+      );
+      background-size: 300% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      color: transparent;
+
+      animation: rainbowMove 4s linear infinite;
+      filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.35));
+    }
+    @keyframes rainbowMove {
+      from { background-position: 0% 50%; }
+      to   { background-position: 300% 50%; }
+    }
+
     /* Màn 1: Khóa mật mã */
     .lock-card {
       background: rgba(255, 255, 255, 0.06);
@@ -199,6 +231,8 @@
   </style>
 </head>
 <body>
+  <div class="credit">By HaiPhong</div>
+
   <canvas id="fxCanvas"></canvas>
 
   <!-- Màn 1: Nhập pass -->
@@ -909,11 +943,12 @@
       clearInterval(typingTimer);
       const target = document.getElementById("typewriterText");
       target.textContent = "";
+      const chars = Array.from(text); // an toàn với emoji
       let idx = 0;
       typingTimer = setInterval(() => {
-        target.textContent += text[idx];
+        target.textContent += chars[idx];
         idx++;
-        if (idx >= text.length) clearInterval(typingTimer);
+        if (idx >= chars.length) clearInterval(typingTimer);
       }, 32);
     }
 
@@ -925,35 +960,69 @@
       renderHeart();
     });
 
+    // Trái tim ảnh: ảnh lặp lại để lấp đầy, và tự đổi sang ảnh kế tiếp theo vòng
     function renderHeart() {
       const grid = document.getElementById("heartGrid");
       if (grid.children.length) return;
-      const list = PHOTOS.length ? PHOTOS : Array.from({ length: 12 }, (_, i) => `https://picsum.photos/seed/noel${i + 1}/300/300`);
+
+      const list = PHOTOS.length
+        ? PHOTOS
+        : Array.from({ length: 12 }, (_, i) => `https://picsum.photos/seed/photo${i + 1}/300/300`);
+
+      const SWITCH_MS = 2500; // sau bao lâu ảnh đổi sang tấm kế tiếp (mili giây)
+      const cellImgs = [];
       let photoIdx = 0;
+
       HEART_MAP.flat().forEach((cell) => {
-        if (cell === 1) {
-          const src = list[photoIdx % list.length];
-          const delay = photoIdx * 0.03;
-          photoIdx++;
-          const div = document.createElement("div");
-          div.className = "photo-cell";
-          div.style.animationDelay = `${delay}s`;
-          const img = document.createElement("img");
-          img.src = src;
-          img.alt = "Ảnh";
-          img.onerror = () => {
-            img.src = `https://picsum.photos/seed/fallback${photoIdx}/300/300`;
-          };
-          div.appendChild(img);
-          div.addEventListener("click", () => {
-            document.getElementById("viewerImg").src = img.src;
-            document.getElementById("photoViewer").classList.add("show");
-          });
-          grid.appendChild(div);
-        } else {
+        if (cell !== 1) {
           grid.appendChild(document.createElement("div"));
+          return;
         }
+
+        const div = document.createElement("div");
+        div.className = "photo-cell";
+        div.style.animationDelay = `${photoIdx * 0.03}s`;
+
+        const img = document.createElement("img");
+        img.alt = "Ảnh";
+        img.style.transition = "opacity 0.4s ease";
+
+        const state = { idx: photoIdx % list.length, tries: 0 };
+
+        // Ảnh lỗi thì tự nhảy sang ảnh kế tiếp trong danh sách
+        img.onerror = () => {
+          state.tries++;
+          if (state.tries > list.length) { img.onerror = null; return; }
+          state.idx = (state.idx + 1) % list.length;
+          img.src = list[state.idx];
+        };
+        img.src = list[state.idx];
+
+        div.appendChild(img);
+        div.addEventListener("click", () => {
+          document.getElementById("viewerImg").src = img.src;
+          document.getElementById("photoViewer").classList.add("show");
+        });
+        grid.appendChild(div);
+
+        cellImgs.push({ img, state });
+        photoIdx++;
       });
+
+      // Lặp lại liên tục: mỗi ô chuyển sang ảnh tiếp theo theo vòng tròn
+      if (list.length > 1) {
+        setInterval(() => {
+          cellImgs.forEach(({ img, state }) => {
+            img.style.opacity = 0;
+            setTimeout(() => {
+              state.idx = (state.idx + 1) % list.length;
+              state.tries = 0;
+              img.src = list[state.idx];
+              img.style.opacity = 1;
+            }, 400);
+          });
+        }, SWITCH_MS);
+      }
     }
 
     document.getElementById("closeViewerBtn").addEventListener("click", () => {
